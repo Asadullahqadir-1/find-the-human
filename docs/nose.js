@@ -4,7 +4,7 @@ export const MODEL = 'HuggingFaceTB/SmolLM2-135M-Instruct';
 
 export async function loadNose(lib, onProgress) {
   const options = { progress_callback: onProgress };
-  const [tokenizer, model] = await Promise.all([lib.AutoTokenizer.from_pretrained(MODEL, options), lib.AutoModelForCausalLM.from_pretrained(MODEL, { dtype: 'q4', ...options })]);
+  const [tokenizer, model] = await Promise.all([lib.AutoTokenizer.from_pretrained(MODEL, options), lib.AutoModelForCausalLM.from_pretrained(MODEL, { dtype: 'q8', ...options })]);
 
   return async function smell(question, answer) {
     const before = tokenizer.apply_chat_template([{ role: 'user', content: question }], { add_generation_prompt: true, tokenize: false });
