@@ -1,0 +1,1 @@
+{ "name": "find-the-human", "private": true, "type": "module", "scripts": { "test": "node --test" } }

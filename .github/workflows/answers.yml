@@ -1,0 +1,19 @@
+# Lets the AI players answer all questions with a free model on GitHub's computers.
+name: answers
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  answers:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: |
+          ollama list > /dev/null 2>&1 || (nohup ollama serve > /tmp/ollama.log 2>&1 &)
+          for i in $(seq 60); do ollama list > /dev/null 2>&1 && break; sleep 1; done
+          ollama pull qwen2.5:3b > /dev/null 2>&1
+      - run: python3 make_answers.py ${{ matrix.part }} 6
