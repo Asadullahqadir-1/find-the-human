@@ -1,6 +1,6 @@
 # Find the human
 
-**[Play it](https://find-the-human.vercel.app)**
+**[Play it](https://find-the-human-omega.vercel.app)**
 
 Four AIs and you are in one chat room. The AIs know that one player is human, and they want that player out. Answer three questions so that nobody notices you.
 
