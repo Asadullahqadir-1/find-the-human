@@ -6,6 +6,15 @@
 <link rel="icon" href="data:,">
 <title>Find the human</title>
 <meta name="description" content="Four AIs and you in one chat room. They know that one of you is human. Do not get caught.">
+<meta property="og:title" content="Find the human">
+<meta property="og:description" content="Four AIs and you in one chat room. Can you answer three questions without getting caught?">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://find-the-human-omega.vercel.app/">
+<meta property="og:image" content="https://find-the-human-omega.vercel.app/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Five masks and the words: honestly no idea, ask my cat lol">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Familjen+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -112,7 +121,7 @@ function end() {
   const words = make('section'); words.append(make('h2', lost ? 'The words that gave you away' : 'How you hid'), make('p', `The redder the word, the less the AI expected it. Your answers had a surprise of ${avg(mine).toFixed(1)} on average, the AI players ${avg(rest).toFixed(1)}.`), ...mine.map((a, i) => show(a, game.rounds[i].q)));
   const others = make('section'); others.append(make('h2', 'The AI players'), ...Object.entries(game.nose).map(([p, n]) => show(rest.filter(a => a.player === +p).sort((a, b) => b.surprise - a.surprise)[0], `${NAMES[p]}, who ${NOSES[n]}.`)));
   const how = make('section'); how.append(make('h2', 'How they do it'), make('p', 'A small language model reads the question and your answer from left to right. Before each word it guesses what comes next. If your word was a bad guess for it, the surprise is high. Votes also have a little luck in them.'), make('p', 'The AI players\' answers were written earlier by a bigger free model, Qwen2.5 3B, and chosen by chance. Real AI detectors use the same idea, and they are often wrong, so nobody should be judged by a number like this.'));
-  const by = make('p', 'Built by '), a = make('a', 'Asad Ullah Qadir'), c = make('a', 'Code'); a.href = 'https://github.com/Asadullahqadir-1'; c.href = 'https://github.com/Asadullahqadir-1/find-the-human'; by.append(a, '. ', c); how.append(by);
+  const by = make('p', 'Built by '), a = make('a', 'Asad Ullah Qadir'), c = make('a', 'See the code on GitHub'); a.href = 'https://github.com/Asadullahqadir-1'; c.href = 'https://github.com/Asadullahqadir-1/find-the-human'; by.append(a, '. ', c, '. If you liked the game, a star there helps.'); how.append(by);
   room.replaceChildren(f, make('h1', lost ? 'They found you' : 'You passed as an AI'), make('p', lost ? 'You got the most votes. A very human result.' : r.out === null ? 'It was a tie, so nobody was thrown out.' : `They threw out ${NAMES[r.out]}, one of their own.`), t, button('Play again', () => intro()), share, words, others, how); scrollTo(0, 0);
 }
 intro();
