@@ -49,7 +49,7 @@ body.won{--bg:#1d8a5b;--ink:#f4fff4;--card:#0c3a26;--hot:#ffc92e}
 </head>
 <body><main id="room" aria-live="polite"></main>
 <script type="module">
-import { ROUNDS, NOSES, toWords, vote, result, shuffle, strangest } from './game.js';
+import { fresh, score, ROUNDS, NOSES, toWords, vote, result, shuffle, strangest } from './game.js';
 import { loadNose } from './nose.js';
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 const room = document.getElementById('room'), wait = ms => new Promise(r => setTimeout(r, ms)), slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? .3 : 1;
@@ -62,6 +62,10 @@ function face(p, mood = '') {                          // five masks, one shape 
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="${COLORS[p]}" stroke="#fffaf0" stroke-width="4">${body}</g>${eyes}<rect x="35" y="66" width="30" height="6" fill="#fffaf0"/></svg>`;
 }
 let smell, bank, game;
+// Kept only in this browser: which questions and AI answers were already used, and the score. Never what the player wrote.
+const load = (key, empty) => { try { return JSON.parse(localStorage.getItem('find-the-human:' + key)) ?? empty; } catch { return empty; } };
+const keep = (key, value) => { try { localStorage.setItem('find-the-human:' + key, JSON.stringify(value)); } catch { /* a private window: the game works without it */ } };
+const remember = used => keep('seen', [...load('seen', []).filter(x => !used.includes(x)), ...used]);
 
 function intro(problem) {
   document.body.className = ''; const f = make('div', null, 'faces'); f.innerHTML = [0, 1, 2, 3, 4].map(p => face(p)).join('');
@@ -79,7 +83,7 @@ function intro(problem) {
       } catch (e) { console.error(e); smell = null; return intro('The AI could not be loaded. Check your internet connection and try again. It needs an up-to-date browser and some free memory.'); }
     }
     const you = Math.floor(Math.random() * 5), noses = shuffle(Object.keys(NOSES)), ais = [0, 1, 2, 3, 4].filter(p => p !== you);
-    game = { you, nose: Object.fromEntries(ais.map((p, i) => [p, noses[i]])), questions: shuffle(Object.keys(bank)).slice(0, ROUNDS), rounds: [], votes: [] };
+    game = { you, nose: Object.fromEntries(ais.map((p, i) => [p, noses[i]])), questions: fresh(Object.keys(bank), load('seen', []), ROUNDS), rounds: [], votes: [] };
     ask();
   }
 }
@@ -94,9 +98,9 @@ function ask() {
 }
 
 async function answer(q, text) {
-  const ais = Object.keys(game.nose).map(Number), theirs = shuffle(bank[q]).slice(0, 4), list = make('ol'), votes = make('div');
+  const ais = Object.keys(game.nose).map(Number), theirs = fresh(bank[q], load('seen', []), 4), list = make('ol'), votes = make('div');
   room.replaceChildren(make('p', `Question ${game.rounds.length + 1} of ${ROUNDS}`), make('h2', q), list, votes);
-  const answers = [];
+  const answers = []; remember([q, ...theirs]);
   for (const p of shuffle([0, 1, 2, 3, 4])) {
     const said = p === game.you ? text : theirs[ais.indexOf(p)], li = make('li', null, 'said new'), box = make('div', said); li.innerHTML = face(p); box.prepend(make('b', NAMES[p] + (p === game.you ? ' (you)' : ''))); li.append(box); list.append(li);
     const started = performance.now(), s = await smell(q, said); answers.push({ player: p, text: said, surprise: s.surprise, words: toWords(s.pieces) }); await wait(Math.max(0, 650 * slow - (performance.now() - started)));
@@ -114,15 +118,16 @@ function show(a, title) { const d = make('div', null, 'heat'); d.append(make('sm
 function end() {
   const r = result(game.votes, [0, 1, 2, 3, 4]), lost = r.out === game.you; document.body.className = lost ? 'lost' : 'won';
   const mine = game.rounds.map(x => x.answers.find(a => a.player === game.you)), rest = game.rounds.flatMap(x => x.answers.filter(a => a.player !== game.you)), avg = l => l.reduce((s, a) => s + a.surprise, 0) / l.length;
+  const smooth = lost && avg(mine) < avg(rest), total = score(load('score', null), r.count[game.you], !lost); keep('score', total);
   const f = make('div', null, 'faces'); f.innerHTML = [0, 1, 2, 3, 4].map(p => face(p, p === r.out ? 'out' : '')).join('');
   const t = make('div', null, 'tally'); [0, 1, 2, 3, 4].forEach(p => t.append(make('span', `${NAMES[p]}${p === game.you ? ' (you)' : ''}: ${r.count[p]} ${r.count[p] === 1 ? 'vote' : 'votes'}`)));
   const text = `Find the human: ${lost ? 'four AIs caught me' : 'I passed as an AI'}. My words surprised them ${avg(mine).toFixed(1)}, a real AI ${avg(rest).toFixed(1)}. ${location.href.split('#')[0]}`;
   const share = button('Copy my result', async () => { try { await navigator.clipboard.writeText(text); share.textContent = 'Copied'; } catch { share.textContent = text; } }, 'quiet');
-  const words = make('section'); words.append(make('h2', lost ? 'The words that gave you away' : 'How you hid'), make('p', `The redder the word, the less the AI expected it. Your answers had a surprise of ${avg(mine).toFixed(1)} on average, the AI players ${avg(rest).toFixed(1)}.`), ...mine.map((a, i) => show(a, game.rounds[i].q)));
+  const words = make('section'); words.append(make('h2', smooth ? 'You were too smooth' : lost ? 'The words that gave you away' : 'How you hid'), make('p', `The redder the word, the less the AI expected it. Your answers had a surprise of ${avg(mine).toFixed(1)} on average, the AI players ${avg(rest).toFixed(1)}.${smooth ? ' That is lower than the machines, so they thought you were hiding. Next time, sound a little less perfect.' : ''}`), ...mine.map((a, i) => show(a, game.rounds[i].q)));
   const others = make('section'); others.append(make('h2', 'The AI players'), ...Object.entries(game.nose).map(([p, n]) => show(rest.filter(a => a.player === +p).sort((a, b) => b.surprise - a.surprise)[0], `${NAMES[p]}, who ${NOSES[n]}.`)));
   const how = make('section'); how.append(make('h2', 'How they do it'), make('p', 'A small language model reads the question and your answer from left to right. Before each word it guesses what comes next. If your word was a bad guess for it, the surprise is high. Votes also have a little luck in them.'), make('p', 'The AI players\' answers were written earlier by a bigger free model, Qwen2.5 3B, and chosen by chance. Real AI detectors use the same idea, and they are often wrong, so nobody should be judged by a number like this.'));
   const by = make('p', 'Built by '), a = make('a', 'Asad Ullah Qadir'), c = make('a', 'See the code on GitHub'); a.href = 'https://github.com/Asadullahqadir-1'; c.href = 'https://github.com/Asadullahqadir-1/find-the-human'; by.append(a, '. ', c, '. If you liked the game, a star there helps.'); how.append(by);
-  room.replaceChildren(f, make('h1', lost ? 'They found you' : 'You passed as an AI'), make('p', lost ? 'You got the most votes. A very human result.' : r.out === null ? 'It was a tie, so nobody was thrown out.' : `They threw out ${NAMES[r.out]}, one of their own.`), t, button('Play again', () => intro()), share, words, others, how); scrollTo(0, 0);
+  room.replaceChildren(f, make('h1', lost ? 'They found you' : 'You passed as an AI'), make('p', smooth ? 'You got the most votes. You were too smooth: your answers surprised them less than their own.' : lost ? 'You got the most votes. A very human result.' : r.out === null ? 'It was a tie, so nobody was thrown out.' : `They threw out ${NAMES[r.out]}, one of their own.`), t, make('p', `Passed ${total.passed} of ${total.games} ${total.games === 1 ? 'game' : 'games'}. Fewest votes: ${total.fewest}.`), button('Play again', () => intro()), share, words, others, how); scrollTo(0, 0);
 }
 intro();
 </script>

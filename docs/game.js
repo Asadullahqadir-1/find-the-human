@@ -14,17 +14,23 @@ export function toWords(pieces) {
   return words.filter(w => w.text);
 }
 const real = words => words.filter(w => /[\p{L}\p{N}]/u.test(w.text));
-export const strangest = words => real(words).reduce((a, b) => (a && a.surprise >= b.surprise ? a : b), null);
+const plain = text => text.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+/** The most surprising word. The first word is only used if it is alone: a small first letter alone makes any word look unlikely. */
+export function strangest(words, known = new Set()) {
+  const all = real(words), list = (all.length > 1 ? all.slice(1) : all).filter(w => !known.has(plain(w.text)));
+  return list.reduce((a, b) => (a && a.surprise >= b.surprise ? a : b), null);
+}
 export const messy = text => (/^[a-z]/.test(text) ? 1 : 0) + (/[.!?]$/.test(text) ? 0 : 1) + (/\b(lol|haha+|idk|omg|btw)\b|\bi\b|dont|cant|!!|\?\?/.test(text) ? 1 : 0);
 
 /** One AI chooses whom it suspects. `answers`: [{ player, text, surprise, words }] */
 export function vote(nose, me, answers, random = Math.random) {
   const others = answers.filter(a => a.player !== me), doubt = () => (random() - .5) * .7;
   const middle = answers.reduce((s, a) => s + a.surprise, 0) / answers.length, far = a => Math.abs(a.surprise - middle);
-  const how = { whole: far, word: a => strangest(a.words)?.surprise * .45 ?? 0, neat: a => a.surprise + messy(a.text) * .6, smooth: a => -a.surprise }[nose];
-  const pick = others.map(a => ({ a, n: how(a) + doubt() })).sort((x, y) => y.n - x.n)[0].a, w = strangest(pick.words)?.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const own = new Set((answers.find(a => a.player === me)?.words ?? []).map(w => plain(w.text)));   // nobody accuses with a word it wrote itself
+  const how = { whole: far, word: a => (strangest(a.words, own)?.surprise ?? 0) * .45, neat: a => a.surprise + messy(a.text) * .6, smooth: a => -a.surprise }[nose];
+  const pick = others.map(a => ({ a, n: how(a) + doubt() })).sort((x, y) => y.n - x.n)[0].a, w = strangest(pick.words, own)?.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   const why = nose === 'smooth' || (nose === 'whole' && pick.surprise < middle) ? 'Too smooth. Somebody is trying hard to sound like us.' : nose === 'neat' && messy(pick.text) > 0 ? 'We finish our sentences neatly. This one did not.'
-    : nose === 'word' ? `Who says "${w}"? I did not see that word coming.` : `I could not guess where this answer was going. Look at "${w}".`;
+    : !w ? 'I could not guess where this answer was going.' : nose === 'word' ? `Who says "${w}"? I did not see that word coming.` : `I could not guess where this answer was going. Look at "${w}".`;
   return { by: me, player: pick.player, why };
 }
 
@@ -33,4 +39,8 @@ export function result(votes, players) {
   const count = players.map(p => votes.filter(v => v.player === p).length), top = Math.max(...count), first = count.indexOf(top);
   return { count, out: count.lastIndexOf(top) === first ? players[first] : null };
 }
+/** Takes `n` of the list by chance, the ones this player has not seen first and then the ones seen longest ago. */
+export function fresh(list, seen, n, random = Math.random) { return shuffle(list, random).sort((a, b) => seen.lastIndexOf(a) - seen.lastIndexOf(b)).slice(0, n); }
+/** The score over all games on this device. */
+export function score(old, votes, passed) { return { games: (old?.games ?? 0) + 1, passed: (old?.passed ?? 0) + (passed ? 1 : 0), fewest: Math.min(old?.fewest ?? Infinity, votes) }; }
 export function shuffle(list, random = Math.random) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
