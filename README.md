@@ -14,6 +14,8 @@ A small language model ([SmolLM2 135M](https://huggingface.co/HuggingFaceTB/Smol
 
 Each AI uses these numbers in its own way: one looks for the single strangest word, one also looks at how neatly you write, one suspects whoever is most different, and one thinks that an answer that is too smooth must be a mask. Votes have a little luck in them.
 
+All four decide before anybody is heard, and their votes appear at the same time. Then the two whose suspects are furthest apart argue. No vote changes: you see that the same numbers can be read in two ways.
+
 What you write never leaves your device. There is no server and no API key.
 
 ## Does it work?

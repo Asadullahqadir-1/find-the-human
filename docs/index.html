@@ -37,7 +37,7 @@ ol{list-style:none;padding:0;margin:0}
 .said{display:grid;grid-template-columns:62px 1fr;gap:16px;align-items:center;margin:0 0 14px}.said svg{width:62px;height:auto}
 .said div{background:var(--card);padding:13px 18px;overflow-wrap:anywhere}.said b{display:block;font-size:.95rem}
 .said.new{animation:in .35s both}@keyframes in{from{opacity:0;transform:translateX(-18px)}}
-.vote{padding:11px 0;border-top:3px solid var(--ink)}.vote b{white-space:nowrap}
+.vote{padding:11px 0;border-top:3px solid var(--ink)}.vote b{white-space:nowrap}.vote+h2{margin-top:30px}
 .heat{background:#fffaf0;color:#1c1409;padding:16px 18px;margin:0 0 12px;font-size:1.25rem;line-height:1.75;overflow-wrap:anywhere}.heat small{display:block;font-size:.9rem;line-height:1.4;margin-bottom:4px}
 .heat span{padding:2px 5px;margin-right:2px}
 .tally{display:flex;flex-wrap:wrap;gap:6px 26px;margin:14px 0 30px}
@@ -49,7 +49,7 @@ body.won{--bg:#1d8a5b;--ink:#f4fff4;--card:#0c3a26;--hot:#ffc92e}
 </head>
 <body><main id="room" aria-live="polite"></main>
 <script type="module">
-import { fresh, score, ROUNDS, NOSES, toWords, vote, result, shuffle, strangest } from './game.js';
+import { fresh, score, ROUNDS, NOSES, toWords, vote, argue, result, shuffle, strangest } from './game.js';
 import { loadNose } from './nose.js';
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 const room = document.getElementById('room'), wait = ms => new Promise(r => setTimeout(r, ms)), slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? .3 : 1;
@@ -105,10 +105,14 @@ async function answer(q, text) {
     const said = p === game.you ? text : theirs[ais.indexOf(p)], li = make('li', null, 'said new'), box = make('div', said); li.innerHTML = face(p); box.prepend(make('b', NAMES[p] + (p === game.you ? ' (you)' : ''))); li.append(box); list.append(li);
     const started = performance.now(), s = await smell(q, said); answers.push({ player: p, text: said, surprise: s.surprise, words: toWords(s.pieces) }); await wait(Math.max(0, 650 * slow - (performance.now() - started)));
   }
-  votes.append(make('h2', 'The AIs vote')); await wait(500 * slow);
-  for (const p of shuffle(ais)) {
-    const v = vote(game.nose[p], p, answers); game.votes.push(v); const line = make('p', null, 'vote'); line.append(make('b', `${NAMES[p]} suspects ${v.player === game.you ? 'you' : NAMES[v.player]}. `), v.why); votes.append(line); await wait(900 * slow);
-  }
+  // Everybody decides before anybody is heard, so no AI can follow the first one.
+  const secret = make('p', 'Each AI decides alone. Nobody knows the other votes yet.'); votes.append(make('h2', 'The AIs vote'), secret); await wait(1500 * slow);
+  const fixed = shuffle(ais).map(p => vote(game.nose[p], p, answers)); game.votes.push(...fixed);
+  const line = (head, text) => { const e = make('p', null, 'vote'); e.append(make('b', head), text); return e; };
+  secret.replaceWith(...fixed.map(v => line(`${NAMES[v.by]} suspects ${v.player === game.you ? 'you' : NAMES[v.player]}. `, v.why))); await wait(2600 * slow);
+  const words = argue(fixed, answers, game.nose, p => (p === game.you ? 'your' : `${NAMES[p]}'s`));
+  votes.append(make('h2', words.length ? 'Two of them argue' : 'They all agree'));
+  for (const w of words) { await wait(700 * slow); votes.append(line(`${NAMES[w.by]}: `, w.text)); await wait(1400 * slow); }
   game.rounds.push({ q, answers });
   const next = button(game.rounds.length < ROUNDS ? 'Next question' : 'Who is thrown out?', game.rounds.length < ROUNDS ? ask : end); votes.append(next); next.focus({ preventScroll: true }); next.scrollIntoView({ block: 'nearest', behavior: slow < 1 ? 'auto' : 'smooth' });
 }

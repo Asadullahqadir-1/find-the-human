@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fresh, messy, NOSES, result, score, shuffle, strangest, toWords, vote } from './docs/game.js';
+import { argue, fresh, messy, NOSES, result, score, shuffle, strangest, toWords, vote } from './docs/game.js';
 import { loadNose } from './docs/nose.js';
 
 const W = (...list) => list.map(([text, surprise]) => ({ text, surprise })), calm = () => .5;
@@ -25,6 +25,22 @@ test('nobody accuses with a word it used itself', () => {
 test('unseen things come first, then the ones seen longest ago', () => { for (let i = 0; i < 50; i++) { assert.deepEqual(fresh(['a', 'b', 'c', 'd'], ['c', 'a', 'd'], 1), ['b']); assert.deepEqual(fresh(['a', 'b', 'c'], ['c', 'a', 'b'], 2), ['c', 'a']); } });
 test('the score counts games, passes and the fewest votes', () => assert.deepEqual(score(score(null, 4, false), 2, true), { games: 2, passed: 1, fewest: 2 }));
 test('nobody votes for itself', () => { for (const n of Object.keys(NOSES)) for (let i = 0; i < 200; i++) for (const p of [0, 1, 2]) assert.notEqual(vote(n, p, answers).player, p); });
+const whose = p => (p === 1 ? 'your' : `${p}'s`);
+test('the two whose suspects are furthest apart argue', () => {
+  const a = [...answers, { player: 3, text: 'I had eggs.', surprise: 2.5, words: W(['I', 1], ['eggs.', 4]) }];
+  const said = argue([{ by: 0, player: 1 }, { by: 2, player: 1 }, { by: 3, player: 0 }], a, { 0: 'word', 2: 'neat', 3: 'smooth' }, whose, () => 0);
+  assert.deepEqual(said.map(x => x.by), [0, 3]);
+  assert.match(said[0].text, /^Your answer surprised me more than my own\. Who says "petrol"\?$/); assert.match(said[1].text, /0's answer is too smooth/);
+});
+test('nobody argues when all suspect the same player', () => assert.deepEqual(argue([{ by: 0, player: 1 }, { by: 2, player: 1 }], answers, { 0: 'word', 2: 'neat' }, whose), []));
+test('an argument never changes a vote and never has a hole in it', () => {
+  for (let i = 0; i < 500; i++) {
+    const list = [0, 1, 2, 3, 4].map(p => ({ ...answers[p % 3], player: p, surprise: Math.random() * 8 })), noses = Object.fromEntries(shuffle(Object.keys(NOSES)).map((n, k) => [k + (k > 0), n]));
+    const votes = Object.keys(noses).map(p => vote(noses[p], +p, list)), before = JSON.stringify(votes), said = argue(votes, list, noses, whose);
+    assert.equal(JSON.stringify(votes), before); assert.ok(said.length === 0 || said.length === 2);
+    for (const x of said) { assert.ok(x.by !== 1); assert.doesNotMatch(x.text, /undefined|null|""/); } if (said.length) assert.notEqual(said[0].by, said[1].by);
+  }
+});
 test('most votes is out, a tie saves everybody', () => {
   assert.equal(result([{ player: 1 }, { player: 1 }, { player: 2 }], [0, 1, 2]).out, 1);
   assert.equal(result([{ player: 1 }, { player: 2 }], [0, 1, 2]).out, null);

@@ -34,6 +34,21 @@ export function vote(nose, me, answers, random = Math.random) {
   return { by: me, player: pick.player, why };
 }
 
+/** After all votes are fixed, the two AIs whose suspects are furthest apart say why. No vote changes. Nobody argues when all suspect the same player.
+ *  `noses`: player -> nose, `whose`: player -> "your" or "Red's". */
+export function argue(votes, answers, noses, whose, random = Math.random) {
+  const of = p => answers.find(a => a.player === p), big = t => t[0].toUpperCase() + t.slice(1), clean = w => w?.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const word = v => clean(strangest(of(v.player).words, new Set((of(v.by)?.words ?? []).map(w => plain(w.text)))));
+  const pairs = votes.flatMap((v, i) => votes.slice(i + 1).filter(u => u.player !== v.player).map(u => of(v.player).surprise >= of(u.player).surprise ? [v, u] : [u, v]));
+  if (!pairs.length) return [];
+  const gap = ([x, y]) => of(x.player).surprise - of(y.player).surprise, [hot, cold] = pairs.reduce((x, y) => (gap(y) > gap(x) ? y : x));
+  const H = whose(hot.player), C = whose(cold.player), middle = answers.reduce((t, a) => t + a.surprise, 0) / answers.length, nose = noses[cold.by], strange = word(hot), other = word(cold), pick = list => list[Math.floor(random() * list.length)];
+  if (gap([hot, cold]) < .5) return [{ by: hot.by, text: `It is close, but I stay with ${H} answer.` }, { by: cold.by, text: `It is close, and I stay with ${C} answer.` }];
+  const back = nose === 'smooth' || (nose === 'whole' && of(cold.player).surprise < middle) ? pick([`That proves nothing. ${big(C)} answer is too smooth, like somebody who is hiding.`, `Too easy. A careful human would write exactly like ${C} answer.`, `You look for noise, I look for silence. Nothing in ${C} answer stands out, and that is strange.`])
+    : nose === 'neat' && messy(of(cold.player).text) > 0 ? `That proves nothing. ${big(C)} answer is the one that is not neat.` : nose === 'word' && other ? `One word is enough for me: "${other}" in ${C} answer.` : `I still say it is ${C} answer. I could not guess where it was going.`;
+  return [{ by: hot.by, text: `${big(H)} answer surprised me more than ${cold.player === hot.by ? 'my own' : `${C} answer`}.${strange ? ` Who says "${strange}"?` : ''}` }, { by: cold.by, text: back }];
+}
+
 /** Who is thrown out: the player with the most votes. In a tie nobody is. */
 export function result(votes, players) {
   const count = players.map(p => votes.filter(v => v.player === p).length), top = Math.max(...count), first = count.indexOf(top);
